@@ -212,7 +212,7 @@ Step by step: [Firmware docs](https://docs.pieeg.com/hardware/devices/ironbci-32
 
 ## Acknowledgements
 
-Thank you to [Dmitry](https://github.com/dmitry-sukhoruchkin) for supporting this project.
+Thank you to [Dmitry](https://github.com/dmitry-sukhoruchkin) for make live this project.
 
 ## Contact
 
