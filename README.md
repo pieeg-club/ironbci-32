@@ -4,7 +4,8 @@
 
 **32 channels of EEG over a single USB cable.**
 
-Low-cost, open-source 32-channel, 24-bit biosignal acquisition board with four AD7771 converters and an STM32H7.
+Low-cost, open-source 32-channel, 24-bit biosignal acquisition board with four AD7771 converters and an STM32H7.<br>
+PiEEG-server · Windows app · Python SDK
 
 [📖 Documentation](https://docs.pieeg.com/hardware/devices/ironbci-32/) ·
 [🚀 How to Start](https://docs.pieeg.com/hardware/devices/ironbci-32/setup/) ·
@@ -21,6 +22,144 @@ Low-cost, open-source 32-channel, 24-bit biosignal acquisition board with four A
 > [!CAUTION]
 > **Battery only, for everything.** Power the board from a **5 V USB battery**, and run the laptop on the data cable **on its own battery, unplugged from the wall**. No desktop PCs, no wall chargers. The board has **no isolation**. Read the [Safety page](https://docs.pieeg.com/hardware/devices/ironbci-32/safety/) and the [liability notice](https://pieeg.com/liability/).
 
+## Software for IronBCI-32
+
+There are three ways to use the board.
+
+| | [1. PiEEG-server](#1-pieeg-server) | [2. Windows app](#2-windows-app) | [3. Python SDK](#3-python-sdk) |
+|---|---|---|---|
+| **Best for** | Watching in a browser, or feeding other programs | Seeing and recording EEG in a window | Writing your own Python code |
+| **Coding** | None to watch, a little to use the data | None | Python with BrainFlow |
+| **You get** | Live dashboard, recording, WebSocket, LSL | Live channels, spectrum, head map and recording | Live plots, recording scripts, raw data |
+| **Works on** | Windows, Linux, macOS | Windows 10 and 11, also [Linux](#linux) | Windows, Linux, macOS |
+| **Install** | `pip install` | Installer (.exe) | `git clone` |
+
+No install at all: open [cloud.pieeg.com](https://cloud.pieeg.com) in Chrome or Edge, then **PiEEG Devices** → **IronBCI-32**.
+
+Only one program can use the board at a time.
+
+## Connect the board
+
+1. **Unplug the laptop** from its charger and run it on battery.
+2. **Connect the electrodes** to the four headers, bottom row. Reference and bias ear clips go on the **CH 1–8** header. See [Wiring](#wiring).
+3. **Plug the 5 V USB battery** into the **Power** port.
+4. **Plug a data cable** (not charge-only) from the **Data Stream** port to the laptop.
+
+The board starts to send data as soon as it has power.
+
+## 1. PiEEG-server
+
+The server reads the board and shows the data in your browser. It needs Python 3.10 or newer.
+
+![PiEEG dashboard with all 32 live channels](images/ironbci32-live-data%20%281%29.png)
+
+*Simulated signal.*
+
+```bash
+pip install "pieeg-server[ironbci32]"
+pieeg-server --device ironbci32 --serial-port COM3            # Windows
+pieeg-server --device ironbci32 --serial-port /dev/ttyACM0    # Linux / macOS
+```
+
+Then open **http://localhost:1617** and click **Connect**. Press **F** to see all 32 channels at once.
+
+Your port may have another number. On Windows, look in **Device Manager > Ports (COM & LPT)**.
+
+### Use the live data in your own program
+
+Every sample is sent as JSON over a WebSocket on port 1616:
+
+```python
+import asyncio, json, websockets
+
+async def main():
+    async with websockets.connect("ws://127.0.0.1:1616") as ws:
+        async for message in ws:
+            frame = json.loads(message)
+            if "channels" in frame:
+                print(frame["channels"])   # 32 values in microvolts
+
+asyncio.run(main())
+```
+
+More options: [PiEEG-server](https://github.com/pieeg-club/PiEEG-server).
+
+## 2. Windows app
+
+See and record all 32 channels in one window. No browser and no Python needed.
+
+![Start PiEEG in four steps, then see the live data](images/ironbci32-windows-easy-start.png)
+
+### Install
+
+1. Download **[PiEEG-Setup-0.52.1.exe](https://github.com/pieeg-club/ironbci-32/releases/download/v0.52.1/PiEEG-Setup-0.52.1.exe)** (64-bit Windows 10 or 11).
+2. Run it. If Windows shows "Windows protected your PC", click **More info**, then **Run anyway**. This appears because the installer is not code-signed.
+
+### Start
+
+1. Plug in the board and open **PiEEG**.
+2. Choose **IronBCI-32**.
+3. Pick the USB port, for example COM3.
+4. Press **Connect**.
+
+Press **F** to see all 32 channels. This closes the spectrum and head map, which cover channels 1–16 at first. Press **F** again to bring them back.
+
+Press **Record** to save a CSV file. **File > Open recordings folder** shows your files.
+
+No board yet? Choose **Demo signal**.
+
+### Linux
+
+The same app is available for [Ubuntu and Debian PCs](https://github.com/pieeg-club/PiEEG-24/releases/download/v0.52.1/pieeg_0.52.1_amd64.deb) and for the [64-bit Raspberry Pi OS](https://github.com/pieeg-club/PiEEG-24/releases/download/v0.52.1/pieeg_0.52.1_arm64.deb). Install it with `sudo apt install ./` and the file name.
+
+## 3. Python SDK
+
+IronBCI-32 works with [BrainFlow](https://brainflow.readthedocs.io/en/stable/SupportedBoards.html#ironbci32). The example scripts are in the [`SDK`](SDK) folder. Close the app or the server before you run them.
+
+### Read data in your own code
+
+IronBCI-32 is supported in [BrainFlow](https://brainflow.readthedocs.io/en/stable/SupportedBoards.html#ironbci32) as `BoardIds.IRONBCI_32_BOARD` (ID 65):
+
+```python
+import time
+from brainflow.board_shim import BoardShim, BrainFlowInputParams, BoardIds
+
+params = BrainFlowInputParams()
+params.serial_port = "COM3"              # or "/dev/ttyACM0"
+
+board = BoardShim(BoardIds.IRONBCI_32_BOARD, params)
+board.prepare_session()
+board.start_stream()
+time.sleep(10)
+data = board.get_board_data()
+board.stop_stream()
+board.release_session()
+```
+
+### Example scripts (this repo)
+
+All in [`SDK`](SDK), using BrainFlow (tested with BrainFlow 5.20.1, Python 3.12.4):
+
+| Script | What it does |
+|---|---|
+| [`Real_time_visualisation/1.One_ch_plot.py`](SDK/Real_time_visualisation/1.One_ch_plot.py) | Live plot of one channel |
+| [`Real_time_visualisation/2.All_channels.py`](SDK/Real_time_visualisation/2.All_channels.py) | Live plot of all 32 channels |
+| [`Save_data/1.Save_5_sec_1ch.py`](SDK/Save_data/1.Save_5_sec_1ch.py) | Record 5 seconds of one channel |
+| [`Save_data/2.All_ch.py`](SDK/Save_data/2.All_ch.py) | Record 10 seconds of all 32 channels to Excel |
+| [`Not_real_time/Plot_data.py`](SDK/Not_real_time/Plot_data.py) | Plot a saved file with an 8–12 Hz filter and wavelet view |
+
+```bash
+pip install brainflow pyqtgraph PyQt5 pandas openpyxl scipy matplotlib PyWavelets
+cd SDK/Real_time_visualisation
+python 2.All_channels.py --serial-port COM3       # or /dev/ttyACM0
+```
+
+<img src="https://raw.githubusercontent.com/pieeg-club/PiEEG-docs/main/public/images/hardware/2026/10/ironbci32_brainflow.png" alt="32 channels streaming in BrainFlow" width="600">
+
+All options: **[Software docs](https://docs.pieeg.com/hardware/devices/ironbci-32/software/)**
+
+# Hardware
+
 ## At a glance
 
 | | |
@@ -35,7 +174,7 @@ Low-cost, open-source 32-channel, 24-bit biosignal acquisition board with four A
 | **Electrodes** | Dry or wet Ag/AgCl, 4 × 2.54 mm double-row headers |
 | **Power** | 5 V USB battery only, on its own USB port |
 | **PCB** | 70 × 70 mm, 4 layers, 1.6 mm FR4 |
-| **Software** | [BrainFlow](https://brainflow.readthedocs.io/en/stable/SupportedBoards.html#ironbci32) (`IRONBCI_32_BOARD`), [PiEEG Server](https://github.com/pieeg-club/PiEEG-server), [PiEEG Cloud](https://cloud.pieeg.com) |
+| **Software** | [PiEEG-server](#1-pieeg-server), [Windows app](#2-windows-app), [Python SDK](#3-python-sdk) with BrainFlow, [PiEEG Cloud](https://cloud.pieeg.com) |
 
 ## How it works
 
@@ -49,24 +188,6 @@ Low-cost, open-source 32-channel, 24-bit biosignal acquisition board with four A
 Two Micro USB ports: **Power** (from the battery) and **Data Stream** (to the laptop). The board starts streaming as soon as it is powered.
 
 <img src="https://raw.githubusercontent.com/pieeg-club/PiEEG-docs/main/public/images/hardware/2026/10/ironbci32_power_data.jpg" alt="Power and data USB ports on IronBCI-32" width="400">
-
-## Quick start
-
-1. **Unplug the laptop** from its charger and run it on battery.
-2. **Connect the electrodes** to the four headers (bottom row, see below). Reference and bias ear clips go on the **CH 1–8** header.
-3. **Plug the 5 V USB battery** into the **Power** port.
-4. **Plug a data cable** (not charge-only) from the **Data Stream** port to the laptop. Note the serial port (`COM3`, `/dev/ttyACM0`…).
-5. **Stream:**
-
-```bash
-pip install "pieeg-server[ironbci32]"
-pieeg-server --device ironbci32 --serial-port COM3            # Windows
-pieeg-server --device ironbci32 --serial-port /dev/ttyACM0    # Linux / macOS
-```
-
-Then open `http://localhost:1617`. You should see 32 channels.
-
-Full walkthrough: **[docs.pieeg.com → IronBCI-32 → How to Start](https://docs.pieeg.com/hardware/devices/ironbci-32/setup/)**
 
 ## Wiring
 
@@ -112,56 +233,12 @@ The reference ear clip goes on the **top row, pin 1** of the CH 1–8 header; th
 | 7 | P3 | 15 | Cz | 23 | FC4 | 31 | Fpz |
 | 8 | CP3 | 16 | CPz | 24 | F4 | 32 | POz |
 
+> [!NOTE]
+> The head map in the software starts with other electrode positions. To match the table above, set them with the ⚙ button on the head map.
+
 Matches the [PiEEG 32-channel wet cap](https://www.pieeg.com/hardware/32ch-wet-cap).
 
-## Software
-
-### BrainFlow
-
-IronBCI-32 is supported in [BrainFlow](https://brainflow.readthedocs.io/en/stable/SupportedBoards.html#ironbci32) as `BoardIds.IRONBCI_32_BOARD` (ID 65):
-
-```python
-import time
-from brainflow.board_shim import BoardShim, BrainFlowInputParams, BoardIds
-
-params = BrainFlowInputParams()
-params.serial_port = "COM3"              # or "/dev/ttyACM0"
-
-board = BoardShim(BoardIds.IRONBCI_32_BOARD, params)
-board.prepare_session()
-board.start_stream()
-time.sleep(10)
-data = board.get_board_data()
-board.stop_stream()
-board.release_session()
-```
-
-### Example scripts (this repo)
-
-All in [`SDK`](SDK), using BrainFlow (tested with BrainFlow 5.20.1, Python 3.12.4):
-
-| Script | What it does |
-|---|---|
-| [`Real_time_visualisation/1.One_ch_plot.py`](SDK/Real_time_visualisation/1.One_ch_plot.py) | Live plot of one channel |
-| [`Real_time_visualisation/2.All_channels.py`](SDK/Real_time_visualisation/2.All_channels.py) | Live plot of all 32 channels |
-| [`Save_data/1.Save_5_sec_1ch.py`](SDK/Save_data/1.Save_5_sec_1ch.py) | Record 5 seconds of one channel |
-| [`Save_data/2.All_ch.py`](SDK/Save_data/2.All_ch.py) | Record 10 seconds of all 32 channels to Excel |
-| [`Not_real_time/Plot_data.py`](SDK/Not_real_time/Plot_data.py) | Plot a saved file with an 8–12 Hz filter and wavelet view |
-
-```bash
-pip install brainflow pyqtgraph PyQt5 pandas openpyxl scipy matplotlib PyWavelets
-cd SDK/Real_time_visualisation
-python 2.All_channels.py --serial-port COM3       # or /dev/ttyACM0
-```
-
-<img src="https://raw.githubusercontent.com/pieeg-club/PiEEG-docs/main/public/images/hardware/2026/10/ironbci32_brainflow.png" alt="32 channels streaming in BrainFlow" width="600">
-
-### PiEEG Server and PiEEG Cloud
-
-- **PiEEG Server:** `pip install "pieeg-server[ironbci32]"`, then `pieeg-server --device ironbci32 --serial-port COM3`. Dashboard, recording, WebSocket, LSL.
-- **PiEEG Cloud:** open [cloud.pieeg.com](https://cloud.pieeg.com) in Chrome or Edge → **PiEEG Devices** → **IronBCI-32** (Web Serial, no install).
-
-All options: **[Software docs](https://docs.pieeg.com/hardware/devices/ironbci-32/software/)**
+# Data and firmware
 
 ## Example signals
 
@@ -189,7 +266,7 @@ Step by step: [Firmware docs](https://docs.pieeg.com/hardware/devices/ironbci-32
 | [`Framework`](Framework) | STM32H743 firmware project (Makefile, GCC, OpenOCD) |
 | [`Electrical`](Electrical) | KiCad schematic and PDF |
 | [`Gerber`](Gerber) | Gerber files for PCB manufacturing |
-| [`images`](images), [`start`](start) | Images used in the original README |
+| [`images`](images), [`start`](start) | Images used in this README |
 
 ## Documentation
 
